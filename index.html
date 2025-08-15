@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Guerra Submarina - Placar Aprimorado</title>
+    <style>
+        body {
+            margin: 0; overflow: hidden;
+            background: linear-gradient(to bottom, #0077be, #002366);
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; font-family: 'Arial', sans-serif;
+        }
+        canvas {
+            display: none; background-color: transparent;
+            cursor: crosshair; border: 2px solid #fff;
+        }
+        #ui-container, #xp-bar-container {
+            display: none; position: absolute; left: 50%;
+            transform: translateX(-50%); color: white;
+            font-weight: bold; z-index: 100;
+        }
+        #ui-container {
+            top: 40px; width: 95%; max-width: 1100px;
+            display: flex; justify-content: space-between;
+            align-items: center; font-size: 24px;
+            text-shadow: 2px 2px 4px #000;
+        }
+        #powerStatus {
+            font-size: 16px; color: #ffd700; background-color: rgba(0,0,0,0.5);
+            padding: 5px 10px; border-radius: 8px; text-align: center;
+        }
+        #xp-bar-container {
+            top: 10px; width: 50%; height: 20px;
+            background-color: rgba(0, 0, 0, 0.5); border: 2px solid #fff;
+            border-radius: 10px; overflow: hidden;
+        }
+        #xp-bar {
+            width: 0%; height: 100%; background-color: #ffd700;
+            transition: width 0.3s ease-in-out;
+        }
+        .overlay-container {
+            position: absolute; top: 0; left: 0;
+            width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.7);
+            display: flex; justify-content: center; align-items: center;
+            z-index: 200; color: white; text-align: center;
+        }
+        .menu-box {
+            background-color: rgba(0, 35, 102, 0.9); padding: 40px;
+            border: 3px solid #fff; border-radius: 15px; width: 480px;
+        }
+        .menu-box h1, .menu-box h2 {
+            margin-top: 0; margin-bottom: 20px; color: #ffd700;
+        }
+        .menu-box h1 { font-size: 48px; }
+        .menu-box h2 { font-size: 32px; }
+        .menu-box p { font-size: 15px; margin-bottom: 20px; color: #ddd; line-height: 1.4; }
+        .menu-box input {
+            padding: 10px; font-size: 18px; width: 250px; margin-bottom: 20px;
+            border-radius: 5px; border: 2px solid #fff; background: #003388;
+            color: white; text-align: center;
+        }
+        .menu-box input::placeholder { color: #ccc; }
+        .menu-box button {
+            display: block; width: 100%; padding: 15px; font-size: 20px;
+            font-weight: bold; color: #002366; background-color: #ffd700;
+            border: none; border-radius: 5px; cursor: pointer;
+            margin-top: 10px; transition: background-color 0.2s;
+        }
+        .menu-box button:hover { background-color: #ffec8b; }
+        /* NOVO: Estilo para as pontuações no menu */
+        #menuScores {
+            margin-top: 25px;
+            font-size: 18px;
+            color: #eee;
+        }
+    </style>
+</head>
+<body>
+    <!-- Menus e Overlays -->
+    <div id="menu-container" class="overlay-container">
+        <div class="menu-box">
+            <h1>Guerra Submarina</h1>
+            <input type="text" id="playerNameInput" placeholder="Digite seu nome" maxlength="15">
+            <button id="startButton">Start</button>
+            <!-- NOVO: Exibição de pontuações no menu -->
+            <div id="menuScores">
+                <p>Última Pontuação: <span id="lastScoreDisplay">0</span></p>
+                <p>Maior Pontuação: <span id="highestScoreDisplay">0</span></p>
+            </div>
+        </div>
+    </div>
+
+    <div id="powerup-active-container" class="overlay-container" style="display: none;">
+        <div class="menu-box">
+            <h2>Nível 4! Escolha uma Habilidade Ativa:</h2>
+            <button data-power="spread">Super Tiro</button> <p>Ative com '1' para disparar 5 tiros de uma vez.</p>
+            <button data-power="invincibility">Invencibilidade</button> <p>Ative com '1' para ficar imortal por 3 segundos.</p>
+            <button data-power="heal">Regeneração</button> <p>Ative com '1' para recuperar 1 vida.</p>
+        </div>
+    </div>
+    <div id="powerup-passive-container" class="overlay-container" style="display: none;">
+        <div class="menu-box">
+            <h2>Nível 8! Escolha um Aprimoramento Passivo:</h2>
+            <button data-power="piercing">Projéteis Perfurantes</button> <p>Seus tiros normais agora atravessam os inimigos.</p>
+            <button data-power="shield">Escudo Protetor</button> <p>Um orbe bloqueia um tiro inimigo e se regenera.</p>
+            <button data-power="speed">Velocidade Aumentada</button> <p>Você se move 30% mais rápido permanentemente.</p>
+        </div>
+    </div>
+    <div id="powerup-ultimate-container" class="overlay-container" style="display: none;">
+        <div class="menu-box">
+            <h2>Nível 12! Escolha a Melhoria Suprema:</h2>
+        </div>
+    </div>
+
+
+    <!-- Elementos do Jogo -->
+    <div id="xp-bar-container"><div id="xp-bar"></div></div>
+    <div id="ui-container">
+        <div id="score">Pontuação: 0</div>
+        <div id="powerStatus"></div>
+        <div><span id="level">Nível: 1</span> | <span id="round">Rodada: 1</span></div>
+        <div id="lives">Vidas: 3</div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        // --- Referências Globais ---
+        const canvas = document.getElementById("gameCanvas"), ctx = canvas.getContext("2d");
+        const ui = {
+            score: document.getElementById("score"), lives: document.getElementById("lives"),
+            round: document.getElementById("round"), level: document.getElementById("level"),
+            xpBar: document.getElementById("xp-bar"), powerStatus: document.getElementById("powerStatus"),
+            menu: document.getElementById("menu-container"), startBtn: document.getElementById("startButton"),
+            playerNameInput: document.getElementById("playerNameInput"),
+            gameUi: document.getElementById("ui-container"), xpBarContainer: document.getElementById("xp-bar-container"),
+            powerupActive: document.getElementById("powerup-active-container"),
+            powerupPassive: document.getElementById("powerup-passive-container"),
+            powerupUltimate: document.getElementById("powerup-ultimate-container"),
+            // NOVO: Referências para os displays de pontuação do menu
+            lastScoreDisplay: document.getElementById("lastScoreDisplay"),
+            highestScoreDisplay: document.getElementById("highestScoreDisplay")
+        };
+
+        canvas.width = 1100; canvas.height = 700;
+
+        // --- Variáveis de Jogo ---
+        let score, lives, isGameOver, currentRound, roundTransition, animationFrameId, gameState;
+        let player, keys, playerBullets, enemyBullets, enemies, platforms, shieldOrb, particles;
+        let playerLevel, playerXP, xpToNextLevel, levelUpMessageTimer;
+        let currentPlayerName, mousePos = { x: 0, y: 0 };
+        const MAX_LIVES = 6, GRAVITY = 0.5, JUMP_STRENGTH = -12;
+        const trashTypes = ['garrafa', 'sacola', 'canudo', 'lata'];
+        
+        // --- Variáveis de Poderes ---
+        let selectedActivePower, selectedPassivePower, selectedUltimatePower;
+        let powerCooldown, isInvincible, invincibilityTimer;
+        const POWER_COOLDOWN_TIME = { default: 600, heal_ultimate: 450 };
+        const INVINCIBILITY_DURATION = 180;
+
+        // --- Funções de Controle de Tela e Estado ---
+        function updateMenuScores() {
+            const lastScore = localStorage.getItem('lastScore') || 0;
+            const highestScore = localStorage.getItem('highestScore') || 0;
+            ui.lastScoreDisplay.textContent = lastScore;
+            ui.highestScoreDisplay.textContent = highestScore;
+        }
+        
+        function showScreen(screenName) {
+            ui.menu.style.display = 'none';
+            ui.powerupActive.style.display = 'none';
+            ui.powerupPassive.style.display = 'none';
+            ui.powerupUltimate.style.display = 'none';
+            ui.gameUi.style.display = 'none';
+            ui.xpBarContainer.style.display = 'none';
+            canvas.style.display = 'none';
+            if (screenName === 'menu') {
+                updateMenuScores(); // NOVO: Atualiza as pontuações sempre que o menu é mostrado
+                ui.menu.style.display = 'flex';
+            }
+            if (screenName === 'powerup_active') ui.powerupActive.style.display = 'flex';
+            if (screenName === 'powerup_passive') ui.powerupPassive.style.display = 'flex';
+            if (screenName === 'powerup_ultimate') ui.powerupUltimate.style.display = 'flex';
+            if (screenName === 'game') {
+                canvas.style.display = 'block';
+                ui.gameUi.style.display = 'flex';
+                ui.xpBarContainer.style.display = 'block';
+            }
+        }
+        
+        function startGame() {
+            currentPlayerName = ui.playerNameInput.value || "Jogador";
+            showScreen('game');
+            initializeGame();
+            gameLoop();
+        }
+
+        function initializeGame() {
+            score = 0; lives = 3; currentRound = 0; isGameOver = false; roundTransition = true;
+            playerLevel = 1; playerXP = 0; xpToNextLevel = 100; levelUpMessageTimer = 0;
+            gameState = 'playing';
+            selectedActivePower = null; selectedPassivePower = null; selectedUltimatePower = null;
+            powerCooldown = 0; isInvincible = false; invincibilityTimer = 0;
+            ui.powerStatus.innerHTML = '';
+            
+            player = { x: canvas.width / 2 - 20, y: canvas.height - 60, width: 45, height: 35, isJumping: false, yVelocity: 0, speed: 6 };
+            keys = { a: false, d: false, ' ': false, '1': false };
+            playerBullets = []; enemyBullets = []; enemies = []; platforms = []; particles = [];
+            shieldOrb = null;
+            platforms.push({ x: 100, y: 580, width: 200, height: 20 }, { x: 800, y: 580, width: 200, height: 20 },
+                { x: 450, y: 480, width: 200, height: 20 }, { x: 200, y: 380, width: 180, height: 20 },
+                { x: 700, y: 380, width: 180, height: 20 });
+            
+            updateUI();
+            setTimeout(startNewRound, 2000);
+        }
+
+        function startNewRound() { 
+            currentRound++; roundTransition = false;
+            const enemyCount = 5 + currentRound * 2;
+            const enemySpeed = 1.2 + currentRound * 0.5;
+            const shootCooldown = Math.max(30, 90 - currentRound * 5);
+            for (let i = 0; i < enemyCount; i++) {
+                const type = trashTypes[Math.floor(Math.random() * trashTypes.length)];
+                enemies.push({ x: Math.random() * (canvas.width - 50) + 25, y: -60 - (Math.random() * 50),
+                    targetY: 80 + Math.random() * 200, width: 45, height: 45, type: type,
+                    speed: enemySpeed, direction: Math.random() < 0.5 ? 1 : -1,
+                    shootCooldown: Math.random() * shootCooldown + shootCooldown });
+            }
+            updateUI();
+        }
+        
+        function gameLoop() {
+            update();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+        
+        function update() {
+            if (gameState !== 'playing') return;
+            if (isGameOver) { gameState = 'gameover'; drawGameOver(); return; }
+
+            if (powerCooldown > 0) powerCooldown--;
+            if (invincibilityTimer > 0) { invincibilityTimer--; isInvincible = true; } else { isInvincible = false; }
+            if (shieldOrb) updateShieldOrb();
+
+            drawBackground();
+            drawPlatforms();
+
+            if (roundTransition) { drawRoundTransition(); return; }
+            updatePlayer();
+            updateBullets();
+            updateEnemies();
+            updateParticles();
+            checkCollisions();
+            drawReticle();
+            if(shieldOrb) drawShieldOrb();
+            updatePowerUI();
+
+            if (levelUpMessageTimer > 0) {
+                drawText("LEVEL UP!", canvas.width / 2, canvas.height / 2 - 100, 60, "#ffd700");
+                levelUpMessageTimer--;
+            }
+            if (enemies.length === 0 && !roundTransition) {
+                roundTransition = true; setTimeout(startNewRound, 2500);
+            }
+        }
+
+        function gainXP(amount) {
+            playerXP += amount;
+            if (playerXP >= xpToNextLevel) levelUp();
+            updateUI();
+        }
+
+        function levelUp() {
+            playerLevel++; playerXP -= xpToNextLevel;
+            xpToNextLevel = Math.floor(xpToNextLevel * 1.5);
+            if (lives < MAX_LIVES) lives++;
+            levelUpMessageTimer = 120;
+            
+            if (playerLevel % 4 === 0) {
+                gameState = 'powerup_choice';
+                if (playerLevel === 4) showScreen('powerup_active');
+                else if (playerLevel === 8) showScreen('powerup_passive');
+                else if (playerLevel === 12) {
+                    prepareUltimateChoices();
+                    showScreen('powerup_ultimate');
+                }
+            }
+        }
+
+        function selectPower(type, powerName) {
+            if (type === 'active') selectedActivePower = powerName;
+            if (type === 'passive') {
+                selectedPassivePower = powerName;
+                if(powerName === 'speed') player.speed *= 1.3;
+                if(powerName === 'shield') shieldOrb = { angle: 0, active: true, regenTimer: 0 };
+            }
+            if (type === 'ultimate') selectedUltimatePower = powerName;
+            gameState = 'playing';
+            showScreen('game');
+        }
+
+        function prepareUltimateChoices() {
+            const container = ui.powerupUltimate.querySelector('.menu-box');
+            let choicesHTML = `<h2>Nível 12! Escolha a Melhoria Suprema:</h2>`;
+            switch(selectedActivePower){
+                case 'spread': choicesHTML += `<button data-power="explosive_spread">Mega Tiro Explosivo</button><p>Seu Super Tiro agora causa explosões que acertam inimigos próximos.</p>`; break;
+                case 'invincibility': choicesHTML += `<button data-power="damage_aura">Aura Repulsora</button><p>Enquanto invencível, você causa dano a inimigos que chegam perto.</p>`; break;
+                case 'heal': choicesHTML += `<button data-power="super_heal">Super Regeneração</button><p>Sua regeneração agora cura 2 vidas e tem tempo de recarga menor.</p>`; break;
+            }
+            container.innerHTML = choicesHTML;
+            container.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => selectPower('ultimate', btn.dataset.power)));
+        }
+
+        function activatePower() {
+            if (!selectedActivePower || powerCooldown > 0) return;
+            const startX = player.x + player.width / 2, startY = player.y + player.height / 2;
+            let cooldownTime = POWER_COOLDOWN_TIME.default;
+            switch(selectedActivePower) {
+                case 'spread':
+                    const baseAngle = Math.atan2(mousePos.y - startY, mousePos.x - startX);
+                    for (let i = -2; i <= 2; i++) {
+                        playerBullets.push({ x: startX, y: startY, radius: 8, isExplosive: selectedUltimatePower === 'explosive_spread',
+                            vx: Math.cos(baseAngle + i * 0.2) * 9, vy: Math.sin(baseAngle + i * 0.2) * 9 });
+                    }
+                    break;
+                case 'invincibility':
+                    invincibilityTimer = INVINCIBILITY_DURATION;
+                    break;
+                case 'heal':
+                    const healAmount = selectedUltimatePower === 'super_heal' ? 2 : 1;
+                    lives = Math.min(MAX_LIVES, lives + healAmount);
+                    if (selectedUltimatePower === 'super_heal') cooldownTime = POWER_COOLDOWN_TIME.heal_ultimate;
+                    updateUI();
+                    break;
+            }
+            powerCooldown = cooldownTime;
+        }
+
+        function updatePowerUI() {
+            if (!selectedActivePower) return;
+            let activeText, passiveText = "";
+            switch(selectedActivePower) {
+                case 'spread': activeText = selectedUltimatePower === 'explosive_spread' ? "Mega Tiro" : "Super Tiro"; break;
+                case 'invincibility': activeText = selectedUltimatePower === 'damage_aura' ? "Aura Repulsora" : "Invencibilidade"; break;
+                case 'heal': activeText = selectedUltimatePower === 'super_heal' ? "Super Cura" : "Regeneração"; break;
+            }
+            switch(selectedPassivePower) {
+                case 'piercing': passiveText = " (Perfurante)"; break;
+                case 'shield': passiveText = " (Escudo)"; break;
+                case 'speed': passiveText = " (Rápido)"; break;
+            }
+            if (powerCooldown > 0) {
+                ui.powerStatus.textContent = `[1] ${activeText}: Recarga (${Math.ceil(powerCooldown / 60)}s)`;
+                ui.powerStatus.style.color = "#ff8c8c";
+            } else {
+                ui.powerStatus.textContent = `[1] ${activeText}: PRONTO${passiveText}`;
+                ui.powerStatus.style.color = "#ffd700";
+            }
+        }
+        
+        function drawBackground() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
+        function drawPlatforms() { ctx.fillStyle = '#c23616'; platforms.forEach(p => ctx.fillRect(p.x, p.y, p.width, p.height)); }
+
+        function updatePlayer() {
+            if (keys.a) player.x = Math.max(0, player.x - player.speed);
+            if (keys.d) player.x = Math.min(canvas.width - player.width, player.x + player.speed);
+            if (keys[' '] && !player.isJumping) { player.isJumping = true; player.yVelocity = JUMP_STRENGTH; }
+            player.yVelocity += GRAVITY; player.y += player.yVelocity; player.isJumping = true;
+            if (player.y >= canvas.height - player.height) { player.y = canvas.height - player.height; player.isJumping = false; player.yVelocity = 0; }
+            handlePlatformCollisions();
+            drawPlayerFish();
+        }
+        
+        function handlePlatformCollisions() {
+            for (const p of platforms) {
+                if (player.yVelocity > 0 && (player.y + player.height) > p.y && (player.y + player.height) < p.y + p.height + 10 &&
+                    (player.x + player.width) > p.x && player.x < p.x + p.width) {
+                    player.y = p.y - player.height; player.isJumping = false; player.yVelocity = 0; break;
+                }
+            }
+        }
+        
+        function drawPlayerFish() {
+            const x = player.x, y = player.y, w = player.width, h = player.height;
+            if (isInvincible) {
+                ctx.fillStyle = selectedUltimatePower === 'damage_aura' ? "rgba(255, 100, 100, 0.4)" : "rgba(255, 255, 255, 0.5)";
+                ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w, h, 0, 0, 2 * Math.PI); ctx.fill();
+            }
+            ctx.fillStyle = "#FFA500";
+            ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, 2 * Math.PI); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(x + w/4, y + h/2); ctx.lineTo(x - w/4, y); ctx.lineTo(x - w/4, y + h); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(x + w * 0.75, y + h * 0.4, 4, 0, 2 * Math.PI); ctx.fill();
+            ctx.fillStyle = "black"; ctx.beginPath(); ctx.arc(x + w * 0.75, y + h * 0.4, 2, 0, 2 * Math.PI); ctx.fill();
+        }
+
+        function updateEnemies() {
+            enemies.forEach(enemy => {
+                if (enemy.y < enemy.targetY) enemy.y += 1.5;
+                else {
+                    enemy.x += enemy.speed * enemy.direction;
+                    if (enemy.x <= 0 || enemy.x + enemy.width >= canvas.width) enemy.direction *= -1;
+                }
+                drawTrashEnemy(enemy);
+                enemy.shootCooldown--;
+                if (enemy.shootCooldown <= 0 && enemy.y > 0) {
+                    enemyBullets.push({ x: enemy.x + enemy.width / 2 - 3, y: enemy.y + enemy.height, width: 5, height: 10 });
+                    enemy.shootCooldown = Math.random() * Math.max(30, 90 - currentRound * 5) + Math.max(30, 90 - currentRound * 5);
+                }
+            });
+        }
+        
+        function drawTrashEnemy(enemy) {
+             const x = enemy.x, y = enemy.y, w = enemy.width, h = enemy.height;
+            ctx.save(); ctx.translate(x + w / 2, y + h / 2);
+            switch (enemy.type) {
+                case 'garrafa': ctx.fillStyle = "rgba(200, 255, 200, 0.8)"; ctx.fillRect(-w/3, -h/2, w*0.6, h); ctx.fillRect(-w/6, -h/2 - 5, w/3, 5); break;
+                case 'sacola': ctx.fillStyle = "rgba(240, 240, 240, 0.7)"; ctx.fillRect(-w/2, -h/3, w, h*0.8); ctx.fillRect(-w/2, -h/2, w/4, h/3); ctx.fillRect(w/4, -h/2, w/4, h/3); break;
+                case 'canudo': ctx.fillStyle = "rgba(255, 100, 100, 0.9)"; ctx.rotate(0.5); ctx.fillRect(-w/2, -h/10, w, h/5); break;
+                case 'lata': ctx.fillStyle = "#A9A9A9"; ctx.fillRect(-w/2.5, -h/2, w*0.8, h); ctx.fillStyle = "#C0C0C0"; ctx.fillRect(-w/2.5, -h/2, w*0.8, 5); ctx.fillRect(-w/2.5, h/2 - 5, w*0.8, 5); break;
+            }
+            ctx.restore();
+        }
+
+        function updateBullets() {
+            for (let i = playerBullets.length - 1; i >= 0; i--) {
+                const b = playerBullets[i]; b.x += b.vx; b.y += b.vy;
+                drawBubble(b.x, b.y, b.radius);
+                if (b.y < -20 || b.y > canvas.height || b.x < 0 || b.x > canvas.width) playerBullets.splice(i, 1);
+            }
+            for (let i = enemyBullets.length - 1; i >= 0; i--) {
+                const b = enemyBullets[i]; b.y += 4 + currentRound * 0.2;
+                drawRect(b.x, b.y, b.width, b.height, "#FF1493");
+                if (b.y > canvas.height) enemyBullets.splice(i, 1);
+            }
+        }
+        
+        function drawBubble(x, y, radius) {
+             ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(200, 225, 255, 0.7)";
+            ctx.fill();
+            ctx.strokeStyle = "white";
+            ctx.stroke();
+        }
+
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.alpha -= 0.02;
+                if (p.alpha <= 0) particles.splice(i, 1); else {
+                    ctx.globalAlpha = p.alpha;
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x, p.y, p.size, p.size);
+                    ctx.globalAlpha = 1.0;
+                }
+            }
+        }
+
+        function createExplosion(x, y) {
+            for (let i = 0; i < 20; i++) {
+                particles.push({
+                    x, y, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4,
+                    size: Math.random() * 3 + 1, color: "orange", alpha: 1
+                });
+            }
+        }
+
+        function updateShieldOrb() {
+            if (!shieldOrb.active) {
+                shieldOrb.regenTimer++;
+                if(shieldOrb.regenTimer >= 300){
+                    shieldOrb.active = true;
+                    shieldOrb.regenTimer = 0;
+                }
+                return;
+            }
+            shieldOrb.angle += 0.05;
+            shieldOrb.x = player.x + player.width/2 + Math.cos(shieldOrb.angle) * 50;
+            shieldOrb.y = player.y + player.height/2 + Math.sin(shieldOrb.angle) * 50;
+            shieldOrb.radius = 8;
+        }
+
+        function drawShieldOrb() {
+            if (!shieldOrb.active) return;
+            ctx.fillStyle = "rgba(100, 200, 255, 0.8)";
+            ctx.beginPath();
+            ctx.arc(shieldOrb.x, shieldOrb.y, shieldOrb.radius, 0, Math.PI*2);
+            ctx.fill();
+        }
+
+        function checkCollisions() {
+            for (let i = playerBullets.length - 1; i >= 0; i--) {
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    if (playerBullets[i] && isColliding(playerBullets[i], enemies[j])) {
+                        if (playerBullets[i].isExplosive) {
+                            createExplosion(enemies[j].x + enemies[j].width/2, enemies[j].y + enemies[j].height/2);
+                            enemies.forEach(otherEnemy => {
+                                if (Math.hypot(enemies[j].x - otherEnemy.x, enemies[j].y - otherEnemy.y) < 80) gainXP(5);
+                            });
+                        }
+                        gainXP(15);
+                        enemies.splice(j, 1);
+                        if (selectedPassivePower !== 'piercing') {
+                            playerBullets.splice(i, 1);
+                            break; 
+                        }
+                    }
+                }
+            }
+            
+            if (!isInvincible) {
+                for (let i = enemyBullets.length - 1; i >= 0; i--) {
+                    if (shieldOrb && shieldOrb.active && isColliding(enemyBullets[i], shieldOrb)) {
+                        enemyBullets.splice(i, 1);
+                        shieldOrb.active = false;
+                        break;
+                    }
+                    if (isColliding(enemyBullets[i], player)) {
+                        enemyBullets.splice(i, 1); lives--;
+                        if (lives <= 0) { isGameOver = true; lives = 0; }
+                        updateUI(); break;
+                    }
+                }
+            }
+
+            if (isInvincible && selectedUltimatePower === 'damage_aura') {
+                 for (let i = enemies.length - 1; i >= 0; i--) {
+                    if (Math.hypot( (player.x + player.width/2) - (enemies[i].x + enemies[i].width/2), (player.y + player.height/2) - (enemies[i].y + enemies[i].height/2) ) < player.width) {
+                        gainXP(2); enemies.splice(i, 1);
+                    }
+                 }
+            }
+        }
+
+        function isColliding(obj1, obj2) {
+             if (!obj1 || !obj2) return false;
+            const isObj1Circle = obj1.radius !== undefined;
+            const isObj2Circle = obj2.radius !== undefined;
+            if (isObj1Circle && !isObj2Circle) return circleRectCollide(obj1, obj2);
+            if (!isObj1Circle && isObj2Circle) return circleRectCollide(obj2, obj1);
+            return rectRectCollide(obj1, obj2);
+        }
+        function rectRectCollide(rect1, rect2) {
+             return rect1.x < rect2.x + rect2.width && rect1.x + rect1.width > rect2.x && rect1.y < rect2.y + rect2.height && rect1.y + rect1.height > rect2.y;
+        }
+        function circleRectCollide(circle, rect) {
+            let testX = circle.x, testY = circle.y;
+            if (circle.x < rect.x) testX = rect.x; else if (circle.x > rect.x + rect.width) testX = rect.x + rect.width;
+            if (circle.y < rect.y) testY = rect.y; else if (circle.y > rect.y + rect.height) testY = rect.y + rect.height;
+            const distX = circle.x - testX, distY = circle.y - testY;
+            return Math.sqrt((distX * distX) + (distY * distY)) <= circle.radius;
+        }
+        function drawRect(x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+        function updateUI() {
+            ui.score.textContent = `Pontuação: ${score}`; ui.lives.textContent = `Vidas: ${lives}`;
+            ui.round.textContent = `Rodada: ${currentRound || 1}`; ui.level.textContent = `Nível: ${playerLevel}`;
+            ui.xpBar.style.width = `${(playerXP / xpToNextLevel) * 100}%`;
+        }
+        function drawText(text, x, y, size = 60, color = "white") {
+             ctx.fillStyle = color; ctx.font = `bold ${size}px Arial`;
+            ctx.textAlign = "center"; ctx.fillText(text, x, y);
+        }
+        function drawReticle() {
+             ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(mousePos.x, mousePos.y, 15, 0, Math.PI * 2);
+            ctx.moveTo(mousePos.x - 10, mousePos.y); ctx.lineTo(mousePos.x + 10, mousePos.y);
+            ctx.moveTo(mousePos.x, mousePos.y - 10); ctx.lineTo(mousePos.x, mousePos.y + 10);
+            ctx.stroke();
+        }
+        function drawGameOver() {
+            // NOVO: Lógica de salvar e carregar pontuações
+            const lastHighestScore = localStorage.getItem('highestScore') || 0;
+            if (score > lastHighestScore) {
+                localStorage.setItem('highestScore', score);
+            }
+            localStorage.setItem('lastScore', score);
+            const finalHighestScore = localStorage.getItem('highestScore') || 0;
+
+            drawRect(0, 0, canvas.width, canvas.height, "rgba(0, 0, 0, 0.7)");
+            drawText("FIM DE JOGO", canvas.width / 2, canvas.height / 2 - 80);
+            drawText(`${currentPlayerName}: ${score}`, canvas.width / 2, canvas.height / 2 - 30, 30);
+            // NOVO: Exibição da maior pontuação na tela de game over
+            drawText(`Maior Pontuação: ${finalHighestScore}`, canvas.width / 2, canvas.height / 2 + 10, 30, "#ffd700");
+            drawText("Clique para voltar ao Menu", canvas.width / 2, canvas.height / 2 + 70, 20);
+        }
+        function drawRoundTransition() {
+            updatePlayer();
+            drawText(`Rodada ${currentRound}`, canvas.width / 2, canvas.height / 2);
+            if (currentRound > 1) drawText("Prepare-se!", canvas.width / 2, canvas.height/2 + 60, 40);
+        }
+
+        // --- Event Listeners ---
+        ui.startBtn.addEventListener('click', startGame);
+        ui.powerupActive.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => selectPower('active', btn.dataset.power)));
+        ui.powerupPassive.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => selectPower('passive', btn.dataset.power)));
+        
+        window.addEventListener("keydown", (e) => {
+            const key = e.key.toLowerCase();
+            if (keys.hasOwnProperty(key)) keys[key] = true;
+            if (key === '1') {
+                activatePower();
+            }
+        });
+        window.addEventListener("keyup", (e) => {
+            const key = e.key.toLowerCase(); if (keys.hasOwnProperty(key)) keys[key] = false;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mousePos.x = e.clientX - rect.left;
+            mousePos.y = e.clientY - rect.top;
+        });
+
+        canvas.addEventListener("click", () => {
+            if (gameState === 'gameover') { cancelAnimationFrame(animationFrameId); showScreen('menu'); return; }
+            if (!roundTransition) {
+                playerBullets.push({ x: player.x + player.width/2, y: player.y + player.height/2, radius: 8,
+                    vx: Math.cos(Math.atan2(mousePos.y - (player.y+player.height/2), mousePos.x - (player.x+player.width/2))) * 9,
+                    vy: Math.sin(Math.atan2(mousePos.y - (player.y+player.height/2), mousePos.x - (player.x+player.width/2))) * 9 });
+            }
+        });
+
+        // --- Inicialização ---
+        showScreen('menu');
+    </script>
+</body>
+</html>
